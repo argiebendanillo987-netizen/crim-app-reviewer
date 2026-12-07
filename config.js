@@ -1,11 +1,12 @@
 // ============================================================
 //  1) Paste your Supabase details below (Supabase > Project Settings > API).
+//     SUPABASE_URL is the Project URL only: https://xxxx.supabase.co  (nothing after .co)
 //     The "anon" key is meant to be public. Your data is protected by
 //     the row-level-security rules in supabase/schema.sql.
 // ============================================================
 window.APP_CONFIG = {
   SUPABASE_URL: "https://nkyhkokfkdpemjuaosgv.supabase.co",
-  SUPABASE_ANON_KEY: "PASTE_YOUR_SUPABASE_ANON_KEY_HERE",
+  SUPABASE_ANON_KEY: "sb_publishable_PdXnp37aVyHgQzsGdOu0-A_oGgwtDOl",
 
   // Name of the optional Edge Function that writes AI questions.
   AI_FUNCTION: "generate-questions",
