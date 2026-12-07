@@ -4,8 +4,8 @@
 //     the row-level-security rules in supabase/schema.sql.
 // ============================================================
 window.APP_CONFIG = {
-  SUPABASE_URL: "https://nkyhkokfkdpemjuaosgv.supabase.co/rest/v1/",
-  SUPABASE_ANON_KEY: "sb_publishable_PdXnp37aVyHgQzsGdOu0-A_oGgwtDOl",
+  SUPABASE_URL: "https://nkyhkokfkdpemjuaosgv.supabase.co",
+  SUPABASE_ANON_KEY: "PASTE_YOUR_SUPABASE_ANON_KEY_HERE",
 
   // Name of the optional Edge Function that writes AI questions.
   AI_FUNCTION: "generate-questions",
