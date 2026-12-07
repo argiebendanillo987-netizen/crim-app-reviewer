@@ -4,10 +4,12 @@
    Photos are only copied to this device when you press "Save photos for offline". */
 (function (root) {
   'use strict';
-  var cfg = root.APP_CONFIG;
-  var configured = !!(cfg.SUPABASE_URL && !/PASTE_/.test(cfg.SUPABASE_URL) &&
-    cfg.SUPABASE_ANON_KEY && !/PASTE_/.test(cfg.SUPABASE_ANON_KEY));
-  var sb = configured && root.supabase ? root.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  var cfg = root.APP_CONFIG || {};
+  // The dashboard shows ".../rest/v1/" next to the project URL. The app needs only the part before it.
+  var url = String(cfg.SUPABASE_URL || '').trim().replace(/\/(rest|auth|storage|functions|realtime)\/v1.*$/i, '').replace(/\/+$/, '');
+  var key = String(cfg.SUPABASE_ANON_KEY || '').trim();
+  var configured = !!(url && !/PASTE_/.test(url) && key && !/PASTE_/.test(key));
+  var sb = configured && root.supabase ? root.supabase.createClient(url, key) : null;
 
   var Store = { configured: configured, sbReady: !!sb };
 
