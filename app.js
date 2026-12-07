@@ -184,7 +184,7 @@
       : 'The Supabase library could not load. Connect to the internet once and reload.';
     view('<div class="auth"><div class="logo">' + I.book + '</div><h1>Almost ready</h1><p class="muted">' + msg + '</p>' +
       '<ol class="steps"><li>Create a free project at supabase.com.</li><li>Run <b>supabase/schema.sql</b> in the SQL Editor.</li>' +
-      '<li>Paste your project URL and anon key into <b>js/config.js</b>.</li><li>Reload this page.</li></ol>' +
+      '<li>Paste your project URL and anon key into <b>config.js</b>.</li><li>Reload this page.</li></ol>' +
       '<button class="btn primary block" data-act="reload">Reload</button></div>', 'center');
   }
   A.reload = function () { location.reload(); };
@@ -905,7 +905,7 @@
         (off.saved ? '<button class="btn block" data-act="off-clear">Remove photos from this phone</button>' : '') + '</section>' +
         '<section class="card stack"><h2 class="h2">Install</h2>' + (S.installEvt ? '<button class="btn block" data-act="install">Install on this phone</button>' : '<p class="small muted">In your browser menu choose "Add to Home screen" to open the reviewer like an app.</p>') + '</section>' +
         '<section class="card stack"><h2 class="h2">Exam subjects</h2><ul class="subj-list">' + cfg.SUBJECTS.map(function (s) { return '<li><span class="grow"><b>' + esc(s.short) + '</b> <span class="muted small">' + esc(s.name) + '</span></span><span class="chip">' + s.weight + '%</span></li>'; }).join('') + '</ul>' +
-        '<p class="small muted">Passing: average ' + cfg.PASS_AVERAGE + ', no subject below ' + cfg.PASS_MIN_SUBJECT + '. Change these in js/config.js if PRC updates them.</p></section>' +
+        '<p class="small muted">Passing: average ' + cfg.PASS_AVERAGE + ', no subject below ' + cfg.PASS_MIN_SUBJECT + '. Change these in config.js if PRC updates them.</p></section>' +
         '<p class="small muted center-text">Criminology Reviewer v' + esc(cfg.APP_VERSION) + '</p></div>' + tabs('settings'));
     });
   }
