@@ -2,8 +2,8 @@
    - Your own files (html, js, css): network first, so edits and new config show up right away;
      if the network is missing or slow (3 s) the saved copy is used.
    - Fonts and the Supabase library: saved copy first.
-   Your books, text and questions live in IndexedDB (store.js), not here. */
-const VER = 'crimrev-v3';
+   Your books, text and questions live in IndexedDB (js/store.js), not here. */
+const VER = 'crimrev-v4';
 const SHELL = [
   './', 'index.html', 'app.css',
   'config.js', 'store.js', 'scanner.js', 'quiz.js', 'epub.js', 'app.js',

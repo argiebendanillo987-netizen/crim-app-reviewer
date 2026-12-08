@@ -43,6 +43,13 @@ create table if not exists public.questions (
 );
 create index if not exists questions_book_idx on public.questions (book_id);
 
+-- XP, rank, streak and badges. One row per user, so progress follows you to a new phone.
+create table if not exists public.game_state (
+  user_id     uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  data        jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now()
+);
+
 -- keep updated_at fresh
 create or replace function public.touch_updated_at() returns trigger
 language plpgsql as $$
@@ -60,6 +67,7 @@ create trigger pages_touch before update on public.pages
 alter table public.books     enable row level security;
 alter table public.pages     enable row level security;
 alter table public.questions enable row level security;
+alter table public.game_state enable row level security;
 
 drop policy if exists "own books" on public.books;
 create policy "own books" on public.books
@@ -72,6 +80,17 @@ create policy "own pages" on public.pages
 drop policy if exists "own questions" on public.questions;
 create policy "own questions" on public.questions
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "own game" on public.game_state;
+create policy "own game" on public.game_state
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ---------- permission to use the tables ----------
+-- New Supabase projects do not give signed-in users access to new tables by default.
+-- Without these lines the app shows "permission denied for table books".
+-- Row level security above still limits every user to their own rows.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.books, public.pages, public.questions, public.game_state to authenticated;
 
 -- ---------- private storage bucket for scans ----------
 insert into storage.buckets (id, name, public)

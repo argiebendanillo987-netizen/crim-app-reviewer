@@ -391,6 +391,31 @@
       return idbDel('questions', id);
     });
   };
+  /* questions the user pasted in: [{question, choices, answer_index, explanation}] */
+  Store.addQuestions = function (bookId, subject, items) {
+    need();
+    if (!items.length) return Promise.resolve(0);
+    var rows = items.map(function (x) {
+      return { book_id: bookId, subject: subject, question: x.question, choices: x.choices, answer_index: x.answer_index, explanation: x.explanation || '', source: 'added' };
+    });
+    return sb.from('questions').insert(rows).select().then(function (r) {
+      if (r.error) throw r.error;
+      return Store.refreshQuestions().then(function () { return r.data.length; });
+    });
+  };
+
+  /* ---------- game progress (copied to the cloud so it follows you across phones) ---------- */
+  Store.fetchGame = function () {
+    if (!sb || !online()) return Promise.resolve(null);
+    return sb.from('game_state').select('data,updated_at').maybeSingle().then(function (r) {
+      return r.error ? null : r.data;
+    });
+  };
+  Store.pushGame = function (userId, data, stamp) {
+    if (!sb || !online()) return Promise.resolve();
+    return sb.from('game_state').upsert({ user_id: userId, data: data, updated_at: new Date(stamp || Date.now()).toISOString() }, { onConflict: 'user_id' })
+      .then(function (r) { if (r.error) console.warn('game push failed', r.error.message); }, function () {});
+  };
 
   /* ---------- quiz history and missed questions (kept on this device) ---------- */
   Store.addResult = function (res) {

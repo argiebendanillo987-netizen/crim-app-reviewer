@@ -214,6 +214,36 @@
     });
   };
 
+  /* ---------- pasted questions ----------
+     Q: question text
+     A) choice   B) choice   C) choice   D) choice
+     Answer: B
+     Why: optional explanation
+     Separate questions with a blank line. */
+  Quiz.parseImport = function (text) {
+    var items = [], skipped = 0;
+    String(text || '').replace(/\r/g, '').split(/\n\s*\n/).forEach(function (block) {
+      block = block.trim();
+      if (!block) return;
+      var q = [], choices = {}, ans = null, why = '', mode = 'q', m;
+      block.split('\n').forEach(function (raw) {
+        var line = raw.trim();
+        if (!line) return;
+        if ((m = /^(?:answer|ans|correct)\s*[:=\-]\s*\(?([A-Da-d])\)?/i.exec(line))) { ans = m[1].toUpperCase(); mode = 'x'; return; }
+        if ((m = /^(?:why|explanation|rationale|note)\s*[:=\-]\s*(.*)$/i.exec(line))) { why = m[1]; mode = 'w'; return; }
+        if ((m = /^\(?([A-Da-d])[\).:]\s*(.+)$/.exec(line)) && mode !== 'w') { choices[m[1].toUpperCase()] = m[2].trim(); mode = 'c'; return; }
+        if (mode === 'w') { why += ' ' + line; return; }
+        if (mode === 'c') { return; }
+        q.push(line.replace(/^(?:q(?:uestion)?\s*\d*\s*[:.)\-]\s*|\d+\s*[.)]\s*)/i, ''));
+      });
+      var question = q.join(' ').trim();
+      var list = ['A', 'B', 'C', 'D'].map(function (k) { return choices[k]; });
+      if (!question || list.some(function (c) { return !c; }) || !ans || new Set(list.map(function (c) { return c.toLowerCase(); })).size < 4) { skipped++; return; }
+      items.push({ question: question, choices: list, answer_index: 'ABCD'.indexOf(ans), explanation: why.trim() });
+    });
+    return { items: items, skipped: skipped };
+  };
+
   /* ---------- scoring ---------- */
   Quiz.mockResult = function (rows, cfg) {
     // rows: [{subject, correct, total}]

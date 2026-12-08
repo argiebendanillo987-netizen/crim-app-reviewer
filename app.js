@@ -14,6 +14,21 @@
     get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
+  /* ---------- theme: Auto follows the phone, Light and Dark are set in Settings ---------- */
+  var THEME_BG = { light: '#E4EAFB', dark: '#141A30' };
+  function applyTheme(mode) {
+    var root = document.documentElement;
+    if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode); else root.removeAttribute('data-theme');
+    var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', dark ? THEME_BG.dark : THEME_BG.light);
+  }
+  var themeMode = function () { var t = ls.get('theme', 'auto'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+  if (window.matchMedia) {
+    var mq = matchMedia('(prefers-color-scheme: dark)');
+    var onScheme = function () { if (themeMode() === 'auto') applyTheme('auto'); };
+    if (mq.addEventListener) mq.addEventListener('change', onScheme); else if (mq.addListener) mq.addListener(onScheme);
+  }
   var COLORS = [
     { hex: '#2448C9', name: 'Blue' }, { hex: '#0F766E', name: 'Teal' }, { hex: '#6B3FA0', name: 'Purple' },
     { hex: '#B4491F', name: 'Rust' }, { hex: '#14181F', name: 'Black' }
@@ -34,9 +49,17 @@
   };
 
   var toastT;
+  /* Turn raw database errors into something that says what to do. */
+  function friendlyError(msg) {
+    msg = String(msg == null ? '' : msg);
+    if (/permission denied for (table|schema)/i.test(msg)) return 'Supabase is blocking the app from your tables. Run the "permission to use the tables" lines from schema.sql in the Supabase SQL Editor.';
+    if (/could not find the table|relation .* does not exist/i.test(msg)) return 'The tables are missing. Run schema.sql once in the Supabase SQL Editor.';
+    if (/row-level security/i.test(msg)) return 'Supabase rejected this because of your row rules. Sign out, sign in again, and check schema.sql was run completely.';
+    return msg;
+  }
   function toast(msg) {
     var t = $('#toast');
-    t.textContent = msg; t.hidden = false;
+    t.textContent = friendlyError(msg); t.hidden = false;
     clearTimeout(toastT);
     toastT = setTimeout(function () { t.hidden = true; }, Math.max(3200, msg.length * 55));
   }
@@ -898,6 +921,9 @@
       if (!ok()) return;
       var off = r[0], mb = Math.round(off.bytes / 1048576);
       view(topbar({ title: 'Settings' }) + '<div class="pad stack">' +
+        '<section class="card stack"><h2 class="h2">Appearance</h2><div class="seg" role="group" aria-label="Theme">' +
+          [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(function (t) { return '<button data-act="theme" data-mode="' + t[0] + '" aria-pressed="' + (themeMode() === t[0]) + '">' + t[1] + '</button>'; }).join('') +
+        '</div><p class="small muted">Auto follows your phone\'s light or dark setting.</p></section>' +
         '<section class="card stack"><h2 class="h2">Account</h2><p class="small muted">Signed in as <b>' + esc(S.user.email || '') + '</b>' + (S.user.offline ? ' (offline)' : '') + '</p>' +
         '<button class="btn block" data-act="sync-now">' + I.refresh + ' Sync now</button><button class="btn block danger" data-act="sign-out">Sign out</button></section>' +
         '<section class="card stack"><h2 class="h2">Offline</h2><p class="small muted">Text and questions: saved automatically' + (off.lastSync ? ' (last synced ' + new Date(off.lastSync).toLocaleString() + ')' : '') + '.<br>Photos saved on this phone: ' + off.saved + ' of ' + off.pages + (off.saved ? ' (' + Math.max(1, mb) + ' MB)' : '') + '.</p>' +
@@ -909,6 +935,12 @@
         '<p class="small muted center-text">Criminology Reviewer v' + esc(cfg.APP_VERSION) + '</p></div>' + tabs('settings'));
     });
   }
+  A.theme = function (el) {
+    var mode = el.dataset.mode;
+    ls.set('theme', mode);
+    applyTheme(mode);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="theme"]'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
+  };
   A['sync-now'] = function (el) {
     if (!Store.online()) return toast('You are offline.');
     el.disabled = true;

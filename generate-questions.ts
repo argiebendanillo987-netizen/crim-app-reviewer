@@ -28,6 +28,7 @@ Rules:
 - Each question has exactly 4 choices, one correct. Distractors must be plausible and the same kind of thing as the answer.
 - Do not use "all of the above" or "none of the above".
 - Mix straight recall with a few short situational questions ("A police officer ... What should he do?") when the notes allow it.
+- If a list of EXISTING questions is given, do not repeat them or ask the same fact again. Cover different facts from the notes.
 - Keep the question under 45 words and each choice under 18 words.
 - Add a one or two sentence explanation that says why the answer is right, based on the notes.
 - Reply with JSON only, no markdown fences: an array of objects shaped like
@@ -79,8 +80,15 @@ Deno.serve(async (req) => {
       notes += `\n[Page ${p.page_no}]\n${p.text.trim()}\n`;
     }
 
+    // Tell the AI what this book already has, so each refresh brings new questions.
+    const { data: existing } = await supabase
+      .from("questions").select("question").eq("book_id", bookId)
+      .order("created_at", { ascending: false }).limit(80);
+    const have = (existing ?? []).map((x) => `- ${String(x.question).slice(0, 140)}`).join("\n");
+    const avoid = have ? `\n\nEXISTING questions (do not repeat these facts):\n${have}` : "";
+
     const userPrompt =
-      `Subject: ${book.subject}\nBook: ${book.title}\n\nWrite ${count} questions from these notes:\n${notes}`;
+      `Subject: ${book.subject}\nBook: ${book.title}${avoid}\n\nWrite ${count} questions from these notes:\n${notes}`;
 
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
