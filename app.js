@@ -73,6 +73,7 @@
     back: svg('<path d="M15 5l-7 7 7 7"/>'),
     chev: svg('<path d="M9 5l7 7-7 7"/>', 20),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    typeIcon: svg('<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'),
     camera: svg('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
     checkL: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
@@ -445,10 +446,48 @@
       view(topbar({ back: '#/', title: book.title, sub: plural(pages.length, 'page') + ' · ' + book.subject, right: '<button class="icon-btn" data-act="book-menu" data-id="' + esc(id) + '" aria-label="Book options">' + I.more + '</button>' }) +
         bookTabs(id, 'pages') +
         '<div class="pad small muted">Tap a page to read and fix its text</div>' +
-        '<div class="grid"><a class="tile scan" href="#/scan/' + esc(id) + '">' + I.camera + '<span>Scan page</span></a>' + tiles + '</div>' +
+        '<div class="grid"><button class="tile scan" data-act="add-page" data-id="' + esc(id) + '">' + I.plus + '<span>Add page</span><small>Scan or type</small></button>' + tiles + '</div>' +
         '<div class="bar-bottom"><button class="btn primary block" data-act="export" data-id="' + esc(id) + '">' + I.down + ' Export ebook</button></div>');
     });
   }
+  /* Add a page: scan it with the camera, or type or paste the text. */
+  A['add-page'] = function (el) {
+    var id = el.dataset.id;
+    openSheet('<h2>Add a page</h2><div class="stack">' +
+      '<button class="btn primary block" data-act="add-scan" data-id="' + esc(id) + '">' + I.camera + ' Scan with camera</button>' +
+      '<button class="btn block" data-act="add-text" data-id="' + esc(id) + '">' + I.typeIcon + ' Type or paste text</button>' +
+      '<button class="btn block ghost" data-act="close-sheet">Cancel</button></div>');
+  };
+  A['add-scan'] = function (el) { closeSheet(); location.hash = '#/scan/' + el.dataset.id; };
+  A['add-text'] = function (el) {
+    var id = el.dataset.id;
+    Store.listPages(id).then(function (pages) {
+      var nextNo = pages.reduce(function (m, p) { return Math.max(m, p.page_no); }, 0) + 1;
+      Scanner.items().filter(function (i) { return i.bookId === id; }).forEach(function (i) { nextNo = Math.max(nextNo, i.pageNo + 1); });
+      var s = openSheet('<h2>Add page ' + nextNo + ' as text</h2><form class="stack" id="at-form">' +
+        '<label class="field"><span>Text for this page</span><textarea id="at-text" class="editor" style="min-height:200px" spellcheck="true" placeholder="Type or paste the text here"></textarea></label>' +
+        '<p class="small muted">It is added after the last page. You can edit it any time.</p>' +
+        '<p class="msg" id="at-msg" role="alert"></p>' +
+        '<button class="btn primary block" type="submit">Add page</button>' +
+        '<button class="btn block ghost" type="button" data-act="close-sheet">Cancel</button></form>');
+      s.querySelector('#at-form').onsubmit = function (e) {
+        e.preventDefault();
+        var text = $('#at-text').value.replace(/\r\n?/g, '\n').trim();
+        var msg = $('#at-msg'); msg.textContent = '';
+        if (!text) { msg.textContent = 'Type or paste some text first.'; $('#at-text').focus(); return; }
+        var btn = e.target.querySelector('button[type=submit]');
+        btn.disabled = true;
+        Promise.resolve().then(function () { return Store.createPage({ id: Scanner.uuid(), book_id: id, page_no: nextNo, status: 'ready', text: text }); }).then(function (page) {
+          closeSheet();
+          toast('Page ' + page.page_no + ' added.');
+          if (current.name === 'book') { keepScroll = true; route(); }
+        }).catch(function (er) {
+          btn.disabled = false;
+          msg.textContent = Store.online() ? friendlyError(er.message) : 'Adding a page needs internet. Connect and try again.';
+        });
+      };
+    });
+  };
   A['book-menu'] = function (el) {
     var id = el.dataset.id;
     openSheet('<h2>Book options</h2><div class="stack">' +
@@ -524,16 +563,17 @@
         var idx = pages.findIndex(function (p) { return p.id === id; });
         var prev = pages[idx - 1], next = pages[idx + 1];
         var unfinished = page.status !== 'ready' && !Scanner.activeIds().has(id) && !(page.text || '').trim();
+        var textOnly = page.status === 'ready' && !page.image_path && !page.original_path;
         view(topbar({ back: '#/book/' + book.id, title: 'Page ' + page.page_no, sub: book.title, right: '<span id="save-state" class="chip ok">' + I.check + ' Saved</span>' }) +
           '<div class="pad stack">' +
           (unfinished ? '<div class="note warn">This page did not finish reading. Tap "Read text again" below.</div>' : '') +
-          '<div class="seg two" role="group" aria-label="Scan version"><button type="button" data-act="img-kind" data-kind="image" aria-pressed="true">Enhanced</button><button type="button" data-act="img-kind" data-kind="original" aria-pressed="false">Original</button></div>' +
-          '<button type="button" class="scan-box" id="scan-box" data-act="zoom" aria-label="Open scan full size"><span class="muted small">Loading scan…</span></button>' +
+          (textOnly ? '' : '<div class="seg two" role="group" aria-label="Scan version"><button type="button" data-act="img-kind" data-kind="image" aria-pressed="true">Enhanced</button><button type="button" data-act="img-kind" data-kind="original" aria-pressed="false">Original</button></div>' +
+          '<button type="button" class="scan-box" id="scan-box" data-act="zoom" aria-label="Open scan full size"><span class="muted small">Loading scan…</span></button>') +
           '<div class="row between"><h2 class="h2">Text from this page</h2><span id="flag-count"></span></div>' +
           '<div id="flags" class="chips"></div>' +
           '<textarea id="page-text" class="editor" spellcheck="true" aria-label="Text from this page">' + esc(page.text) + '</textarea>' +
           '<div class="row3"><button class="btn" data-act="copy-text">' + I.copy + ' Copy</button><button class="btn" data-act="select-text">Select all</button><button class="btn" data-act="undo-text">Undo</button></div>' +
-          '<div class="row2"><button class="btn" data-act="reread" data-id="' + esc(id) + '">' + I.refresh + ' Read text again</button><button class="btn" data-act="rotate" data-id="' + esc(id) + '">' + I.rotate + ' Rotate and read</button></div>' +
+          (textOnly ? '' : '<div class="row2"><button class="btn" data-act="reread" data-id="' + esc(id) + '">' + I.refresh + ' Read text again</button><button class="btn" data-act="rotate" data-id="' + esc(id) + '">' + I.rotate + ' Rotate and read</button></div>') +
           '<div class="pager">' + (prev ? '<a class="btn" href="#/page/' + esc(prev.id) + '">' + I.back + ' Page ' + prev.page_no + '</a>' : '<span></span>') +
           (next ? '<a class="btn" href="#/page/' + esc(next.id) + '">Page ' + next.page_no + ' ' + I.chev + '</a>' : '<span></span>') + '</div>' +
           '<button class="btn danger block" data-act="delete-page" data-id="' + esc(id) + '">' + I.trash + ' Delete this page</button></div>');
@@ -659,7 +699,7 @@
       ctx.paint = function () {
         var p = pages[ctx.idx];
         $('#r-body').innerHTML = '<h1>Page ' + p.page_no + '</h1>' + paras(p.text) +
-          '<button class="linklike" data-act="r-scan">' + I.image + ' View original scan</button><div id="r-img"></div>';
+          (p.image_path ? '<button class="linklike" data-act="r-scan">' + I.image + ' View original scan</button>' : '') + '<div id="r-img"></div>';
         $('#r-prog').style.width = ((ctx.idx + 1) / pages.length * 100) + '%';
         $('#r-count').textContent = 'Page ' + p.page_no + ' · ' + (ctx.idx + 1) + ' of ' + pages.length;
         ls.set('read:' + id, ctx.idx);
