@@ -14,21 +14,6 @@
     get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
-  /* ---------- theme: Auto follows the phone, Light and Dark are set in Settings ---------- */
-  var THEME_BG = { light: '#E4EAFB', dark: '#141A30' };
-  function applyTheme(mode) {
-    var root = document.documentElement;
-    if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode); else root.removeAttribute('data-theme');
-    var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', dark ? THEME_BG.dark : THEME_BG.light);
-  }
-  var themeMode = function () { var t = ls.get('theme', 'auto'); return t === 'light' || t === 'dark' ? t : 'auto'; };
-  if (window.matchMedia) {
-    var mq = matchMedia('(prefers-color-scheme: dark)');
-    var onScheme = function () { if (themeMode() === 'auto') applyTheme('auto'); };
-    if (mq.addEventListener) mq.addEventListener('change', onScheme); else if (mq.addListener) mq.addListener(onScheme);
-  }
   var COLORS = [
     { hex: '#2448C9', name: 'Blue' }, { hex: '#0F766E', name: 'Teal' }, { hex: '#6B3FA0', name: 'Purple' },
     { hex: '#B4491F', name: 'Rust' }, { hex: '#14181F', name: 'Black' }
@@ -49,31 +34,12 @@
   };
 
   var toastT;
-  /* Turn raw database errors into something that says what to do. */
-  function friendlyError(msg) {
-    msg = String(msg == null ? '' : msg);
-    if (/permission denied for (table|schema)/i.test(msg)) return 'Supabase is blocking the app from your tables. Run the "permission to use the tables" lines from schema.sql in the Supabase SQL Editor.';
-    if (/could not find the table|relation .* does not exist/i.test(msg)) return 'The tables are missing. Run schema.sql once in the Supabase SQL Editor.';
-    if (/'topic' column|column "?(books\.)?topic"? /i.test(msg)) return 'One more setup line is needed. Open the Supabase SQL Editor and run: alter table public.books add column if not exists topic text;';
-    if (/row-level security/i.test(msg)) return 'Supabase rejected this because of your row rules. Sign out, sign in again, and check schema.sql was run completely.';
-    return msg;
-  }
   function toast(msg) {
     var t = $('#toast');
-    t.textContent = friendlyError(msg); t.hidden = false;
+    t.textContent = msg; t.hidden = false;
     clearTimeout(toastT);
     toastT = setTimeout(function () { t.hidden = true; }, Math.max(3200, msg.length * 55));
   }
-
-  /* ---------- PRC TOS topic helpers ---------- */
-  var topicOptions = function (subject, selected) {
-    var list = TOS.forSubject(subject);
-    if (!list.length) return '';
-    return '<option value="">Not sure yet</option>' + list.map(function (x) {
-      return '<option value="' + esc(x.id) + '"' + (x.id === selected ? ' selected' : '') + '>' + esc(x.name) + ' (' + x.weight + '% of exam)</option>';
-    }).join('');
-  };
-  var topicChip = function (id) { var x = TOS.get(id); return x ? '<span class="chip info">' + esc(x.short) + '</span>' : ''; };
 
   /* ---------- icons ---------- */
   var svg = function (d, size) {
@@ -84,7 +50,6 @@
     back: svg('<path d="M15 5l-7 7 7 7"/>'),
     chev: svg('<path d="M9 5l7 7-7 7"/>', 20),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
-    typeIcon: svg('<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'),
     camera: svg('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
     checkL: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
@@ -101,6 +66,7 @@
     refresh: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>', 18),
     rotate: svg('<path d="M4 12a8 8 0 1 1 2.3 5.7M4 20v-7h7"/>', 18),
     up: svg('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>', 14),
+    moon: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'),
     bolt: svg('<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>'),
     image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/>')
   };
@@ -165,6 +131,47 @@
   });
   A['close-sheet'] = closeSheet;
 
+  /* ---------- light / dark mode ---------- */
+  var MODE_KEY = 'crimrev-mode';
+  var getMode = function () { return document.documentElement.getAttribute('data-mode') === 'dark' ? 'dark' : 'light'; };
+  function applyMode(m) {
+    document.documentElement.setAttribute('data-mode', m);
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
+    var tc = document.getElementById('theme-color');
+    if (tc) tc.setAttribute('content', m === 'dark' ? '#1A1E36' : '#E6EAFB');
+    Array.prototype.forEach.call(document.querySelectorAll('.mode-switch'), function (b) { b.setAttribute('aria-checked', m === 'dark' ? 'true' : 'false'); });
+  }
+  var modeSwitch = function (small) {
+    return '<button type="button" class="mode-switch' + (small ? ' sm' : '') + '" role="switch" aria-checked="' + (getMode() === 'dark') + '" aria-label="Dark mode" data-act="toggle-mode">' +
+      '<span class="ms-sky" aria-hidden="true"><i class="ms-cloud"></i><i class="ms-star s1"></i><i class="ms-star s2"></i><i class="ms-star s3"></i></span><span class="ms-knob" aria-hidden="true"></span></button>';
+  };
+  A['toggle-mode'] = function () {
+    applyMode(getMode() === 'dark' ? 'light' : 'dark');
+    if (navigator.vibrate) navigator.vibrate(10);
+  };
+
+  /* ---------- confetti (right answers and good scores) ---------- */
+  var CONFETTI = ['#FF7AA8', '#FFC93C', '#5F7BFF', '#3DDBA0', '#B28CFF'];
+  function confetti(x, y, n) {
+    if (!document.body.animate || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var host = document.createElement('div'), done = 0;
+    n = n || 18;
+    host.className = 'confetti';
+    host.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(host);
+    for (var i = 0; i < n; i++) {
+      var p = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 100;
+      p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.background = CONFETTI[i % CONFETTI.length];
+      if (i % 3 === 0) p.style.borderRadius = '50%';
+      host.appendChild(p);
+      var dx = Math.cos(a) * d, dy = Math.sin(a) * d - 50;
+      p.animate([
+        { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
+        { transform: 'translate(' + dx + 'px,' + (dy + 90) + 'px) rotate(' + Math.round(Math.random() * 540 - 270) + 'deg) scale(.6)', opacity: 0 }
+      ], { duration: 700 + Math.random() * 400, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).onfinish = function () { if (++done === n) host.remove(); };
+    }
+  }
+
   /* ---------- router ---------- */
   var routeSeq = 0, current = { name: '', args: [] };
   var guard = function () { var my = routeSeq; return function () { return my === routeSeq; }; };
@@ -179,7 +186,6 @@
     [/^\/read\/([\w-]+)(?:\/(\d+))?$/, 'read', readScreen],
     [/^\/quiz$/, 'quiz', quizHubScreen],
     [/^\/quiz\/run$/, 'quizrun', quizRunScreen],
-    [/^\/tos$/, 'tos', tosScreen],
     [/^\/quiz\/result$/, 'quizresult', quizResultScreen],
     [/^\/settings$/, 'settings', settingsScreen]
   ];
@@ -218,7 +224,7 @@
     var msg = !Store.configured
       ? 'The app does not know your Supabase project yet.'
       : 'The Supabase library could not load. Connect to the internet once and reload.';
-    view('<div class="auth"><div class="logo">' + I.book + '</div><h1>Almost ready</h1><p class="muted">' + msg + '</p>' +
+    view('<div class="auth"><div class="auth-head"><div class="logo">' + I.book + '</div>' + modeSwitch(true) + '</div><h1>Almost ready</h1><p class="muted">' + msg + '</p>' +
       '<ol class="steps"><li>Create a free project at supabase.com.</li><li>Run <b>supabase/schema.sql</b> in the SQL Editor.</li>' +
       '<li>Paste your project URL and anon key into <b>config.js</b>.</li><li>Reload this page.</li></ol>' +
       '<button class="btn primary block" data-act="reload">Reload</button></div>', 'center');
@@ -226,7 +232,7 @@
   A.reload = function () { location.reload(); };
 
   function viewAuth(msg) {
-    view('<div class="auth"><div class="logo">' + I.book + '</div><h1>Criminology Reviewer</h1>' +
+    view('<div class="auth"><div class="auth-head"><div class="logo">' + I.book + '</div>' + modeSwitch(true) + '</div><h1>Criminology Reviewer</h1>' +
       '<p class="muted">Sign in to keep your scanned books in your own private cloud library.</p>' +
       '<form id="auth-form" class="stack" novalidate>' +
       '<label class="field"><span>Email</span><input id="a-email" type="email" autocomplete="email" inputmode="email" required></label>' +
@@ -264,9 +270,9 @@
         else if (s.stuck) chip = '<span class="chip bad">' + plural(s.stuck, 'page') + ' need attention</span>';
         else chip = '<span class="chip ok">' + I.check + ' Saved to cloud</span>';
         return '<a class="book-card" href="#/book/' + esc(b.id) + '"><div class="cover" style="background:' + safeColor(b.color) + '">' + esc(coverText(b)) + '</div>' +
-          '<div class="grow"><div class="book-title">' + esc(b.title) + '</div><div class="small muted">' + plural(s.pages, 'page') + ' · ' + esc(b.subject) + '</div><div class="chips">' + chip + topicChip(b.topic) + '</div></div>' + I.chev + '</a>';
+          '<div class="grow"><div class="book-title">' + esc(b.title) + '</div><div class="small muted">' + plural(s.pages, 'page') + ' · ' + esc(b.subject) + '</div><div>' + chip + '</div></div>' + I.chev + '</a>';
       }).join('');
-      view(topbar({ title: 'My books', sub: plural(sums.length, 'book') + ' · ' + plural(pagesTotal, 'page') + ' in your cloud library' }) +
+      view(topbar({ title: 'My books', sub: plural(sums.length, 'book') + ' · ' + plural(pagesTotal, 'page') + ' in your cloud library', left: '<span class="icon-btn spacer wide"></span>', right: modeSwitch(true) }) +
         '<div class="pad stack">' +
         (sums.length ? offlineCard(off) + cards : '<div class="empty">' + I.book + '<h2>No books yet</h2><p class="muted">Make your first book, then scan its pages with the camera.</p></div>') +
         '</div><a class="fab" href="#/new">' + I.plus + ' New book</a>' + tabs('books'));
@@ -300,24 +306,12 @@
         return '<label class="radio"><input type="radio" name="subject" value="' + esc(s.name) + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + esc(s.name) + '</b><small>' + s.weight + '% of the exam</small></span></label>';
       }).join('') +
       '<label class="radio"><input type="radio" name="subject" value="Other"><span><b>Other</b><small>Not tied to one board subject</small></span></label></fieldset>' +
-      '<label class="field" id="nb-topic-wrap"><span>PRC exam topic</span><select id="nb-topic" aria-describedby="nb-topic-help"></select>' +
-      '<small id="nb-topic-help" class="muted">Practice, the mock exam and the coverage map use this to follow the PRC Table of Specifications.</small></label>' +
       '<fieldset><legend>Cover color</legend><div class="swatches">' +
       COLORS.map(function (c, i) {
         return '<label class="swatch" style="--c:' + c.hex + '"><input type="radio" name="color" value="' + c.hex + '"' + (i === 0 ? ' checked' : '') + '><span aria-hidden="true">' + I.check + '</span><span class="sr">' + c.name + '</span></label>';
       }).join('') + '</div></fieldset>' +
       '<div class="note info">' + I.cloud + '<span>Each photo uploads straight to your cloud library. Your phone gallery stays clean.</span></div>' +
       '<div class="bar-bottom"><button class="btn primary block" type="submit">Start scanning</button></div></form>');
-    var pre = S.newPrefill || {}; S.newPrefill = null;
-    var subjectNow = function () { var r = $('#nb-form input[name=subject]:checked'); return r ? r.value : ''; };
-    var fillTopics = function (selected) {
-      var html = topicOptions(subjectNow(), selected), sel = $('#nb-topic');
-      $('#nb-topic-wrap').hidden = !html; sel.innerHTML = html;
-    };
-    if (pre.subject) { var pr = $('#nb-form input[name=subject][value="' + pre.subject.replace(/"/g, '') + '"]'); if (pr) pr.checked = true; }
-    if (pre.title) $('#nb-title').value = pre.title;
-    fillTopics(pre.topic);
-    $('#nb-form').addEventListener('change', function (e) { if (e.target.name === 'subject') fillTopics(''); });
     $('#nb-title').focus();
     $('#nb-form').onsubmit = function (e) {
       e.preventDefault();
@@ -325,7 +319,7 @@
       if (!title) return toast('Give your book a title first.');
       var f = new FormData(e.target), btn = $('#nb-form button[type=submit]');
       btn.disabled = true;
-      Store.createBook({ title: title, subject: f.get('subject'), color: f.get('color'), topic: $('#nb-topic-wrap').hidden ? '' : $('#nb-topic').value }).then(function (b) {
+      Store.createBook({ title: title, subject: f.get('subject'), color: f.get('color') }).then(function (b) {
         location.hash = '#/scan/' + b.id;
       }).catch(function (err) { toast(err.message); btn.disabled = false; });
     };
@@ -467,57 +461,18 @@
         else { snip = 'Not finished. Tap to read again.'; cls = ' bad'; }
         return '<a class="tile' + cls + '" href="#/page/' + esc(p.id) + '"><span class="p-no">Page ' + p.page_no + '</span><span class="snip">' + esc(snip) + '</span></a>';
       }).join('');
-      view(topbar({ back: '#/', title: book.title, sub: plural(pages.length, 'page') + ' · ' + book.subject + (TOS.get(book.topic) ? ' · ' + TOS.get(book.topic).short : ''), right: '<button class="icon-btn" data-act="book-menu" data-id="' + esc(id) + '" aria-label="Book options">' + I.more + '</button>' }) +
+      view(topbar({ back: '#/', title: book.title, sub: plural(pages.length, 'page') + ' · ' + book.subject, right: '<button class="icon-btn" data-act="book-menu" data-id="' + esc(id) + '" aria-label="Book options">' + I.more + '</button>' }) +
         bookTabs(id, 'pages') +
         '<div class="pad small muted">Tap a page to read and fix its text</div>' +
-        '<div class="grid"><button class="tile scan" data-act="add-page" data-id="' + esc(id) + '">' + I.plus + '<span>Add page</span><small>Scan or type</small></button>' + tiles + '</div>' +
+        '<div class="grid"><a class="tile scan" href="#/scan/' + esc(id) + '">' + I.camera + '<span>Scan page</span></a>' + tiles + '</div>' +
         '<div class="bar-bottom"><button class="btn primary block" data-act="export" data-id="' + esc(id) + '">' + I.down + ' Export ebook</button></div>');
     });
   }
-  /* Add a page: scan it with the camera, or type or paste the text. */
-  A['add-page'] = function (el) {
-    var id = el.dataset.id;
-    openSheet('<h2>Add a page</h2><div class="stack">' +
-      '<button class="btn primary block" data-act="add-scan" data-id="' + esc(id) + '">' + I.camera + ' Scan with camera</button>' +
-      '<button class="btn block" data-act="add-text" data-id="' + esc(id) + '">' + I.typeIcon + ' Type or paste text</button>' +
-      '<button class="btn block ghost" data-act="close-sheet">Cancel</button></div>');
-  };
-  A['add-scan'] = function (el) { closeSheet(); location.hash = '#/scan/' + el.dataset.id; };
-  A['add-text'] = function (el) {
-    var id = el.dataset.id;
-    Store.listPages(id).then(function (pages) {
-      var nextNo = pages.reduce(function (m, p) { return Math.max(m, p.page_no); }, 0) + 1;
-      Scanner.items().filter(function (i) { return i.bookId === id; }).forEach(function (i) { nextNo = Math.max(nextNo, i.pageNo + 1); });
-      var s = openSheet('<h2>Add page ' + nextNo + ' as text</h2><form class="stack" id="at-form">' +
-        '<label class="field"><span>Text for this page</span><textarea id="at-text" class="editor" style="min-height:200px" spellcheck="true" placeholder="Type or paste the text here"></textarea></label>' +
-        '<p class="small muted">It is added after the last page. You can edit it any time.</p>' +
-        '<p class="msg" id="at-msg" role="alert"></p>' +
-        '<button class="btn primary block" type="submit">Add page</button>' +
-        '<button class="btn block ghost" type="button" data-act="close-sheet">Cancel</button></form>');
-      s.querySelector('#at-form').onsubmit = function (e) {
-        e.preventDefault();
-        var text = $('#at-text').value.replace(/\r\n?/g, '\n').trim();
-        var msg = $('#at-msg'); msg.textContent = '';
-        if (!text) { msg.textContent = 'Type or paste some text first.'; $('#at-text').focus(); return; }
-        var btn = e.target.querySelector('button[type=submit]');
-        btn.disabled = true;
-        Promise.resolve().then(function () { return Store.createPage({ id: Scanner.uuid(), book_id: id, page_no: nextNo, status: 'ready', text: text }); }).then(function (page) {
-          closeSheet();
-          toast('Page ' + page.page_no + ' added.');
-          if (current.name === 'book') { keepScroll = true; route(); }
-        }).catch(function (er) {
-          btn.disabled = false;
-          msg.textContent = Store.online() ? friendlyError(er.message) : 'Adding a page needs internet. Connect and try again.';
-        });
-      };
-    });
-  };
   A['book-menu'] = function (el) {
     var id = el.dataset.id;
     openSheet('<h2>Book options</h2><div class="stack">' +
       '<button class="btn block" data-act="book-rename" data-id="' + esc(id) + '">Rename</button>' +
       '<button class="btn block" data-act="book-subject" data-id="' + esc(id) + '">Change subject</button>' +
-      '<button class="btn block" data-act="book-topic" data-id="' + esc(id) + '">Change PRC exam topic</button>' +
       '<button class="btn block danger" data-act="book-delete" data-id="' + esc(id) + '">Delete book and its scans</button>' +
       '<button class="btn block ghost" data-act="close-sheet">Cancel</button></div>');
   };
@@ -543,25 +498,7 @@
         '<button class="btn primary block" type="submit">Save</button></form>');
       s.querySelector('#sj-form').onsubmit = function (e) {
         e.preventDefault();
-        var subj = new FormData(e.target).get('subject'), patch = { subject: subj };
-        if (b.topic && (TOS.get(b.topic) || {}).subject !== subj) patch.topic = null;   // the old topic belongs to another subject
-        Store.updateBook(id, patch).then(function () { closeSheet(); route(); }).catch(function (er) { toast(er.message); });
-      };
-    });
-  };
-  A['book-topic'] = function (el) {
-    var id = el.dataset.id;
-    Store.getBook(id).then(function (b) {
-      var opts = topicOptions(b.subject, b.topic);
-      if (!opts) { closeSheet(); return toast('Pick one of the six board subjects first. "Other" has no PRC topics.'); }
-      var s = openSheet('<h2>PRC exam topic</h2><form class="stack" id="tp-form"><p class="small muted">Which part of the PRC Table of Specifications does this book cover?</p>' +
-        '<label class="field"><span>Topic in ' + esc(b.subject) + '</span><select id="tp-sel">' + opts + '</select></label>' +
-        '<button class="btn primary block" type="submit">Save</button></form>');
-      s.querySelector('#tp-form').onsubmit = function (e) {
-        e.preventDefault();
-        var v = $('#tp-sel').value;
-        if (!v && !b.topic) { closeSheet(); return; }
-        Store.updateBook(id, { topic: v || null }).then(function () { closeSheet(); route(); }).catch(function (er) { toast(er.message); });
+        Store.updateBook(id, { subject: new FormData(e.target).get('subject') }).then(function () { closeSheet(); route(); }).catch(function (er) { toast(er.message); });
       };
     });
   };
@@ -606,17 +543,16 @@
         var idx = pages.findIndex(function (p) { return p.id === id; });
         var prev = pages[idx - 1], next = pages[idx + 1];
         var unfinished = page.status !== 'ready' && !Scanner.activeIds().has(id) && !(page.text || '').trim();
-        var textOnly = page.status === 'ready' && !page.image_path && !page.original_path;
         view(topbar({ back: '#/book/' + book.id, title: 'Page ' + page.page_no, sub: book.title, right: '<span id="save-state" class="chip ok">' + I.check + ' Saved</span>' }) +
           '<div class="pad stack">' +
           (unfinished ? '<div class="note warn">This page did not finish reading. Tap "Read text again" below.</div>' : '') +
-          (textOnly ? '' : '<div class="seg two" role="group" aria-label="Scan version"><button type="button" data-act="img-kind" data-kind="image" aria-pressed="true">Enhanced</button><button type="button" data-act="img-kind" data-kind="original" aria-pressed="false">Original</button></div>' +
-          '<button type="button" class="scan-box" id="scan-box" data-act="zoom" aria-label="Open scan full size"><span class="muted small">Loading scan…</span></button>') +
+          '<div class="seg two" role="group" aria-label="Scan version"><button type="button" data-act="img-kind" data-kind="image" aria-pressed="true">Enhanced</button><button type="button" data-act="img-kind" data-kind="original" aria-pressed="false">Original</button></div>' +
+          '<button type="button" class="scan-box" id="scan-box" data-act="zoom" aria-label="Open scan full size"><span class="muted small">Loading scan…</span></button>' +
           '<div class="row between"><h2 class="h2">Text from this page</h2><span id="flag-count"></span></div>' +
           '<div id="flags" class="chips"></div>' +
           '<textarea id="page-text" class="editor" spellcheck="true" aria-label="Text from this page">' + esc(page.text) + '</textarea>' +
           '<div class="row3"><button class="btn" data-act="copy-text">' + I.copy + ' Copy</button><button class="btn" data-act="select-text">Select all</button><button class="btn" data-act="undo-text">Undo</button></div>' +
-          (textOnly ? '' : '<div class="row2"><button class="btn" data-act="reread" data-id="' + esc(id) + '">' + I.refresh + ' Read text again</button><button class="btn" data-act="rotate" data-id="' + esc(id) + '">' + I.rotate + ' Rotate and read</button></div>') +
+          '<div class="row2"><button class="btn" data-act="reread" data-id="' + esc(id) + '">' + I.refresh + ' Read text again</button><button class="btn" data-act="rotate" data-id="' + esc(id) + '">' + I.rotate + ' Rotate and read</button></div>' +
           '<div class="pager">' + (prev ? '<a class="btn" href="#/page/' + esc(prev.id) + '">' + I.back + ' Page ' + prev.page_no + '</a>' : '<span></span>') +
           (next ? '<a class="btn" href="#/page/' + esc(next.id) + '">Page ' + next.page_no + ' ' + I.chev + '</a>' : '<span></span>') + '</div>' +
           '<button class="btn danger block" data-act="delete-page" data-id="' + esc(id) + '">' + I.trash + ' Delete this page</button></div>');
@@ -726,7 +662,8 @@
         return;
       }
       var idx = startNo ? Math.max(0, pages.findIndex(function (p) { return p.page_no === +startNo; })) : Math.min(pages.length - 1, ls.get('read:' + id, 0));
-      var prefs = Object.assign({ size: 18, theme: 'light' }, ls.get('reader', {}));
+      var prefs = Object.assign({ size: 18, theme: 'auto' }, ls.get('reader', {}));
+      if (['auto', 'paper', 'sepia', 'dark'].indexOf(prefs.theme) < 0) prefs.theme = 'auto';
       view('<header class="top"><a class="icon-btn" href="#/book/' + esc(id) + '" aria-label="Back to book">' + I.back + '</a>' +
         '<div class="top-title"><div class="sub">' + esc(book.title) + '</div></div>' +
         '<div class="top-right"><button class="icon-btn aa" data-act="r-aa" aria-label="Text size and theme">Aa</button></div></header>' +
@@ -735,14 +672,14 @@
         '<div class="r-ctrl"><button class="round" data-act="r-prev" aria-label="Previous page">' + I.back + '</button>' +
         '<button class="btn primary grow" data-act="r-quiz">' + I.quiz + ' Quiz me on this page</button>' +
         '<button class="round" data-act="r-next" aria-label="Next page">' + I.chev + '</button></div></footer>', 'reader-screen');
-      $app.dataset.theme = prefs.theme;
+      if (prefs.theme !== 'auto') $app.dataset.theme = prefs.theme;
       $app.style.setProperty('--rs', prefs.size + 'px');
       onLeave(function () { $app.style.removeProperty('--rs'); readerCtx = null; });
       var ctx = { id: id, pages: pages, idx: idx, prefs: prefs };
       ctx.paint = function () {
         var p = pages[ctx.idx];
         $('#r-body').innerHTML = '<h1>Page ' + p.page_no + '</h1>' + paras(p.text) +
-          (p.image_path ? '<button class="linklike" data-act="r-scan">' + I.image + ' View original scan</button>' : '') + '<div id="r-img"></div>';
+          '<button class="linklike" data-act="r-scan">' + I.image + ' View original scan</button><div id="r-img"></div>';
         $('#r-prog').style.width = ((ctx.idx + 1) / pages.length * 100) + '%';
         $('#r-count').textContent = 'Page ' + p.page_no + ' · ' + (ctx.idx + 1) + ' of ' + pages.length;
         ls.set('read:' + id, ctx.idx);
@@ -778,7 +715,7 @@
     if (!readerCtx) return;
     var pr = readerCtx.prefs, th = function (k, label) { return '<button class="btn block" data-act="r-theme" data-theme="' + k + '" aria-pressed="' + (pr.theme === k) + '">' + label + '</button>'; };
     openSheet('<h2>Reading settings</h2><div class="row2"><button class="btn" data-act="r-size" data-d="-1" aria-label="Smaller text">A−</button><button class="btn" data-act="r-size" data-d="1" aria-label="Larger text">A+</button></div>' +
-      '<div class="row3 spaced">' + th('light', 'Light') + th('sepia', 'Sepia') + th('dark', 'Dark') + '</div><button class="btn block ghost" data-act="close-sheet">Done</button>');
+      '<div class="row2 spaced">' + th('auto', 'Match app') + th('paper', 'Paper') + th('sepia', 'Sepia') + th('dark', 'Night') + '</div><button class="btn block ghost" data-act="close-sheet">Done</button>');
   };
   A['r-size'] = function (el) {
     var pr = readerCtx.prefs;
@@ -789,7 +726,7 @@
   A['r-theme'] = function (el) {
     var pr = readerCtx.prefs;
     pr.theme = el.dataset.theme;
-    $app.dataset.theme = pr.theme;
+    if (pr.theme === 'auto') delete $app.dataset.theme; else $app.dataset.theme = pr.theme;
     ls.set('reader', pr);
     Array.prototype.forEach.call(document.querySelectorAll('[data-act="r-theme"]'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
   };
@@ -810,18 +747,13 @@
       var sig = pages.length + ':' + pages.reduce(function (m, p) { return Math.max(m, p._t || 0, Date.parse(p.updated_at) || 0); }, 0);
       var key = book.id + ':' + book.subject, c = poolCache.get(key);
       if (!c || c.sig !== sig) { c = { sig: sig, qs: Quiz.fromPages(pages, { subject: book.subject, bookId: book.id }) }; poolCache.set(key, c); }
-      c.qs.forEach(function (q) { q.topic = book.topic || ''; });
       return c.qs;
     });
-  }
-  /* saved AI and pasted-in questions, tagged with the book's PRC topic */
-  function savedQs(rows, book) {
-    return Quiz.fromDb(rows).map(function (q) { q.topic = (book && book.topic) || ''; return q; });
   }
   function allParts() {
     return Store.listBooks().then(function (books) {
       return Promise.all(books.map(function (b) {
-        return Promise.all([bookLocalQuestions(b), Store.listQuestions(b.id)]).then(function (r) { return { b: b, local: r[0], ai: savedQs(r[1], b) }; });
+        return Promise.all([bookLocalQuestions(b), Store.listQuestions(b.id)]).then(function (r) { return { b: b, local: r[0], ai: Quiz.fromDb(r[1]) }; });
       }));
     });
   }
@@ -840,22 +772,15 @@
       var pool = function (name) { return parts.filter(function (x) { return x.b.subject === name; }).reduce(function (a, x) { return a.concat(x.local, x.ai); }, []); };
       var subj = cfg.SUBJECTS.map(function (s) { return { s: s, n: pool(s.name).length }; });
       var ready = subj.filter(function (x) { return x.n >= 3; }).length;
-      var seen = {}, untagged = 0;
-      parts.forEach(function (x) {
-        if (TOS.get(x.b.topic)) { if (x.local.length + x.ai.length) seen[x.b.topic] = 1; } else if (TOS.forSubject(x.b.subject).length) untagged++;
-      });
-      var topicsWith = Object.keys(seen).length;
-      view(topbar({ title: 'Quiz', sub: 'Board-style multiple choice' }) + '<div class="pad stack">' +
+      view(topbar({ title: 'Quiz', sub: 'Board-style multiple choice', left: '<span class="icon-btn spacer wide"></span>', right: modeSwitch(true) }) + '<div class="pad stack">' +
         '<section class="card stack"><h2 class="h2">Mock board exam</h2>' +
-        '<p class="small muted">One block per subject, scored with the PRC subject weights. Inside each subject, questions follow the PRC topic weights for the books you tagged. Passing: an average of ' + cfg.PASS_AVERAGE + ' with no subject below ' + cfg.PASS_MIN_SUBJECT + '.</p>' +
+        '<p class="small muted">One block per subject, scored with the PRC weights. Passing: an average of ' + cfg.PASS_AVERAGE + ' with no subject below ' + cfg.PASS_MIN_SUBJECT + '.</p>' +
         '<div class="seg three" role="group" aria-label="Questions per subject">' + [10, 20, 30].map(function (n) { return '<button type="button" data-act="mock-n" data-n="' + n + '" aria-pressed="' + (n === per) + '">' + n + ' each</button>'; }).join('') + '</div>' +
         '<ul class="subj-list">' + subj.map(function (x) {
           return '<li><span class="grow"><b>' + esc(x.s.short) + '</b> <span class="muted small">' + esc(x.s.name) + ' · ' + x.s.weight + '%</span></span><span class="chip ' + (x.n >= 3 ? 'ok' : '') + '">' + (x.n >= 3 ? x.n + ' questions' : 'No book yet') + '</span></li>';
         }).join('') + '</ul>' +
         (ready && ready < subj.length ? '<p class="small muted">Subjects without a book are left out, so the average covers ' + ready + ' of ' + subj.length + '.</p>' : '') +
         '<button class="btn primary block" data-act="mock-start"' + (ready ? '' : ' disabled') + '>Start mock exam</button></section>' +
-        '<section class="card stack"><h2 class="h2">Practice by PRC topic</h2>' +
-        '<a class="row-btn" href="#/tos"><span class="grow"><b>Topic coverage map</b><small>' + topicsWith + ' of ' + TOS.topics.length + ' topics have questions' + (untagged ? ' · ' + plural(untagged, 'book') + ' not tagged yet' : '') + '</small></span>' + I.chev + '</a></section>' +
         '<section class="card stack"><h2 class="h2">Practice by subject</h2>' + subj.map(function (x) {
           return '<button class="row-btn" data-act="practice-subject" data-name="' + esc(x.s.name) + '"' + (x.n < 3 ? ' disabled' : '') + '><span class="grow"><b>' + esc(x.s.name) + '</b><small>' + (x.n >= 3 ? x.n + ' questions ready' : 'Scan a book tagged with this subject') + '</small></span>' + I.chev + '</button>';
         }).join('') + '</section>' +
@@ -877,7 +802,7 @@
       var qs = [];
       cfg.SUBJECTS.forEach(function (s) {
         var p = parts.filter(function (x) { return x.b.subject === s.name; }).reduce(function (a, x) { return a.concat(x.local, x.ai); }, []);
-        if (p.length >= 3) qs = qs.concat(TOS.pickWeighted(p, per));
+        if (p.length >= 3) qs = qs.concat(Quiz.pick(p, per));
       });
       startQuiz({ mode: 'mock', title: 'Mock board exam', questions: qs });
     });
@@ -893,52 +818,6 @@
     Store.missed().then(function (m) { startQuiz({ mode: 'missed', title: 'Missed questions', questions: Quiz.pick(m, 15) }); });
   };
 
-  /* ---------- PRC topic practice + coverage map ---------- */
-  function topicQuestions(parts, id) {
-    return parts.filter(function (x) { return x.b.topic === id; }).reduce(function (a, x) { return a.concat(x.local, x.ai); }, []);
-  }
-  function tosScreen() {
-    var ok = guard();
-    return Promise.all([allParts(), Store.topicStats()]).then(function (r) {
-      if (!ok()) return;
-      var parts = r[0], stats = r[1], covered = 0, untagged = [];
-      parts.forEach(function (x) { if (!TOS.get(x.b.topic) && TOS.forSubject(x.b.subject).length) untagged.push(x.b); });
-      var cards = TOS.subjects.map(function (sj) {
-        var rows = sj.topics.map(function (tp) {
-          var n = topicQuestions(parts, tp.id).length, st = stats[tp.id], acc = st && st.n ? Math.round(st.c / st.n * 100) : null;
-          if (n) covered++;
-          var line = n ? plural(n, 'question') : 'No notes yet';
-          if (acc != null) line += ' · ' + st.n + ' answered';
-          else if (n) line += ' · not tried yet';
-          var chip = acc == null ? '' : '<span class="chip ' + (acc >= cfg.PASS_AVERAGE ? 'ok' : acc >= cfg.PASS_MIN_SUBJECT ? 'warn' : 'bad') + '">' + acc + '%</span> ';
-          var act = n >= 3
-            ? '<button class="btn small primary" data-act="practice-topic" data-id="' + tp.id + '">Practice</button>'
-            : '<button class="btn small" data-act="topic-add" data-id="' + tp.id + '">Add notes</button>';
-          return '<li class="topic-row"><span class="grow"><b>' + esc(tp.name) + '</b><small>' + chip + tp.weight + '% of the exam · ' + esc(line) + '</small></span>' + act + '</li>';
-        }).join('');
-        return '<section class="card stack"><h2 class="h2">' + esc(sj.name) + '</h2><ul class="subj-list topics">' + rows + '</ul></section>';
-      }).join('');
-      view(topbar({ back: '#/quiz', title: 'PRC topic coverage', sub: 'Follows the PRC Table of Specifications' }) + '<div class="pad stack">' +
-        '<section class="card stack"><div class="big small-big">' + covered + ' of ' + TOS.topics.length + '</div><div class="muted">topics have questions from your notes</div>' +
-        '<div class="bar" aria-hidden="true"><i style="width:' + (covered / TOS.topics.length * 100) + '%"></i></div>' +
-        '<p class="small muted">A topic needs 3 questions before you can practice it. The score is your running answer rate on that topic, kept on this phone. Topics and weights: ' + esc(TOS.version) + '.</p>' +
-        (untagged.length ? '<div class="note info">' + I.book + '<span>' + plural(untagged.length, 'book') + ' (' + esc(untagged.slice(0, 2).map(function (b) { return b.title; }).join(', ')) + (untagged.length > 2 ? '…' : '') + ') not tagged with a topic yet, so ' + (untagged.length === 1 ? 'its questions are' : 'their questions are') + ' left out here. Open the book, tap the three dots, then Change PRC exam topic.</span></div>' : '') + '</section>' +
-        cards + '</div>' + tabs('quiz'));
-    });
-  }
-  A['practice-topic'] = function (el) {
-    var id = el.dataset.id, tp = TOS.get(id);
-    allParts().then(function (parts) {
-      startQuiz({ mode: 'topic', title: tp ? tp.short : 'Topic practice', questions: Quiz.pick(topicQuestions(parts, id), 15) });
-    });
-  };
-  A['topic-add'] = function (el) {
-    var tp = TOS.get(el.dataset.id);
-    if (!tp) return;
-    S.newPrefill = { subject: tp.subject, topic: tp.id, title: tp.short + ' notes' };
-    location.hash = '#/new';
-  };
-
   /* ---------- book quiz (AI + notes questions) ---------- */
   function bookQuizScreen(id) {
     var ok = guard();
@@ -952,7 +831,7 @@
         '<button class="btn primary block" data-act="practice-book" data-id="' + esc(id) + '"' + (local.length + ai.length ? '' : ' disabled') + '>Start 10 questions</button>' +
         (ai.length ? '<button class="btn block" data-act="practice-ai" data-id="' + esc(id) + '">Only AI questions</button>' : '') + '</section>' +
         '<section class="card stack"><h2 class="h2">Make AI questions</h2>' +
-        '<p class="small muted">Claude writes board-style questions from this book\'s text and saves them so they work offline later. Needs internet and the optional setup in the README.</p>' +
+        '<p class="small muted">AI writes board-style questions from this book\'s text and saves them so they work offline later. Needs internet and the optional setup in the README.</p>' +
         '<button class="btn block" data-act="ai-gen" data-id="' + esc(id) + '">' + I.refresh + ' Make 10 AI questions</button></section>' +
         '<p class="small muted">Questions made from your notes are quick and rough. AI questions are usually better worded.</p></div>');
     });
@@ -961,16 +840,16 @@
   A['practice-book'] = function (el) {
     var id = el.dataset.id;
     Promise.all([Store.getBook(id), bookLocalQuestionsById(id), Store.listQuestions(id)]).then(function (r) {
-      startQuiz({ mode: 'book', title: r[0].title, questions: Quiz.pick(r[1].concat(savedQs(r[2], r[0])), 10) });
+      startQuiz({ mode: 'book', title: r[0].title, questions: Quiz.pick(r[1].concat(Quiz.fromDb(r[2])), 10) });
     });
   };
   A['practice-ai'] = function (el) {
-    Promise.all([Store.getBook(el.dataset.id), Store.listQuestions(el.dataset.id)]).then(function (r) { startQuiz({ mode: 'book', title: 'AI questions', questions: Quiz.pick(savedQs(r[1], r[0]), 10) }); });
+    Store.listQuestions(el.dataset.id).then(function (rows) { startQuiz({ mode: 'book', title: 'AI questions', questions: Quiz.pick(Quiz.fromDb(rows), 10) }); });
   };
   A['ai-gen'] = function (el) {
     if (!Store.online()) return toast('Connect to the internet to make AI questions.');
     el.disabled = true; el.textContent = 'Writing questions…';
-    Store.getBook(el.dataset.id).then(function (b) { return Store.generateAI(el.dataset.id, 10, b && b.topic); }).then(function (n) { toast(n + ' new AI questions saved.'); }).catch(function (e) {
+    Store.generateAI(el.dataset.id, 10).then(function (n) { toast(n + ' new AI questions saved.'); }).catch(function (e) {
       var m = e && e.message || 'AI request failed.';
       toast(/not found|404|Failed to send|relay|fetch/i.test(m) ? 'AI questions are not set up yet. See step 5 in the README.' : m);
     }).then(function () { keepScroll = true; route(); });
@@ -1003,6 +882,10 @@
     q.answers[q.i] = +el.dataset.j;
     keepScroll = true;
     quizRunScreen();
+    var good = q.answers[q.i] === q.questions[q.i].answer_index;
+    if (navigator.vibrate) navigator.vibrate(good ? 15 : [30, 40, 30]);
+    var rb = good && $('.choice.right');
+    if (rb) { var rr = rb.getBoundingClientRect(); confetti(rr.left + rr.width / 2, rr.top + rr.height / 2, 18); }
   };
   A['quiz-exit'] = function () {
     if (!S.quiz || S.quiz.answers.length === 0 || confirm('Leave this quiz? Your answers so far will not be saved.')) { S.quiz = null; location.hash = '#/quiz'; }
@@ -1027,7 +910,6 @@
     if (q.mode === 'mock') res.mock = Quiz.mockResult(res.by, cfg);
     S.result = res; S.quiz = null;
     Store.addResult({ at: Date.now(), title: q.title, correct: correct, total: total, pct: pct, mode: q.mode });
-    Store.addTopicStats(q.questions.map(function (x, i) { return { topic: x.topic, ok: q.answers[i] === x.answer_index }; }));
     Store.missed().then(function (m) {
       var keep = m.filter(function (x) { return right.indexOf(x.id) < 0 && !wrong.some(function (w) { return w.id === x.id; }); });
       return Store.setMissed(wrong.concat(keep));
@@ -1050,6 +932,7 @@
       '<p class="small muted">These questions come from your own notes, so treat the score as a study guide, not a prediction of your real rating.</p>' +
       (r.wrong.length ? '<button class="btn block primary" data-act="retry-wrong">Practice the ' + r.wrong.length + ' you missed</button>' : '<div class="note ok">' + I.check + '<span>No mistakes. Nice work.</span></div>') +
       '<a class="btn block" href="#/quiz">Back to quizzes</a></div>', 'result-screen');
+    if (r.mock ? r.mock.passed : r.pct >= cfg.PASS_AVERAGE) setTimeout(function () { confetti(window.innerWidth / 2, 150, 44); }, 250);
   }
   A['retry-wrong'] = function () {
     if (!S.result) return;
@@ -1063,9 +946,7 @@
       if (!ok()) return;
       var off = r[0], mb = Math.round(off.bytes / 1048576);
       view(topbar({ title: 'Settings' }) + '<div class="pad stack">' +
-        '<section class="card stack"><h2 class="h2">Appearance</h2><div class="seg" role="group" aria-label="Theme">' +
-          [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(function (t) { return '<button data-act="theme" data-mode="' + t[0] + '" aria-pressed="' + (themeMode() === t[0]) + '">' + t[1] + '</button>'; }).join('') +
-        '</div><p class="small muted">Auto follows your phone\'s light or dark setting.</p></section>' +
+        '<section class="card row"><div class="card-icon">' + I.moon + '</div><div class="grow"><div class="card-title">Dark mode</div><div class="small muted">Easier on the eyes at night.</div></div>' + modeSwitch(false) + '</section>' +
         '<section class="card stack"><h2 class="h2">Account</h2><p class="small muted">Signed in as <b>' + esc(S.user.email || '') + '</b>' + (S.user.offline ? ' (offline)' : '') + '</p>' +
         '<button class="btn block" data-act="sync-now">' + I.refresh + ' Sync now</button><button class="btn block danger" data-act="sign-out">Sign out</button></section>' +
         '<section class="card stack"><h2 class="h2">Offline</h2><p class="small muted">Text and questions: saved automatically' + (off.lastSync ? ' (last synced ' + new Date(off.lastSync).toLocaleString() + ')' : '') + '.<br>Photos saved on this phone: ' + off.saved + ' of ' + off.pages + (off.saved ? ' (' + Math.max(1, mb) + ' MB)' : '') + '.</p>' +
@@ -1073,17 +954,10 @@
         (off.saved ? '<button class="btn block" data-act="off-clear">Remove photos from this phone</button>' : '') + '</section>' +
         '<section class="card stack"><h2 class="h2">Install</h2>' + (S.installEvt ? '<button class="btn block" data-act="install">Install on this phone</button>' : '<p class="small muted">In your browser menu choose "Add to Home screen" to open the reviewer like an app.</p>') + '</section>' +
         '<section class="card stack"><h2 class="h2">Exam subjects</h2><ul class="subj-list">' + cfg.SUBJECTS.map(function (s) { return '<li><span class="grow"><b>' + esc(s.short) + '</b> <span class="muted small">' + esc(s.name) + '</span></span><span class="chip">' + s.weight + '%</span></li>'; }).join('') + '</ul>' +
-        '<p class="small muted">Passing: average ' + cfg.PASS_AVERAGE + ', no subject below ' + cfg.PASS_MIN_SUBJECT + '. Change these in config.js if PRC updates them.</p>' +
-        '<p class="small muted">Topic list: ' + esc(TOS.version) + '. If PRC publishes a new TOS, update tos.js.</p></section>' +
+        '<p class="small muted">Passing: average ' + cfg.PASS_AVERAGE + ', no subject below ' + cfg.PASS_MIN_SUBJECT + '. Change these in config.js if PRC updates them.</p></section>' +
         '<p class="small muted center-text">Criminology Reviewer v' + esc(cfg.APP_VERSION) + '</p></div>' + tabs('settings'));
     });
   }
-  A.theme = function (el) {
-    var mode = el.dataset.mode;
-    ls.set('theme', mode);
-    applyTheme(mode);
-    Array.prototype.forEach.call(document.querySelectorAll('[data-act="theme"]'), function (b) { b.setAttribute('aria-pressed', b === el ? 'true' : 'false'); });
-  };
   A['sync-now'] = function (el) {
     if (!Store.online()) return toast('You are offline.');
     el.disabled = true;

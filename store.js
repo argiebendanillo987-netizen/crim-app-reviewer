@@ -215,9 +215,7 @@
   /* ---------- writing data ---------- */
   Store.createBook = function (b) {
     need();
-    var row = { title: b.title, subject: b.subject, color: b.color };
-    if (b.topic) row.topic = b.topic;   // left out when empty so it still works before the topic column exists
-    return sb.from('books').insert(row).select().single().then(function (r) {
+    return sb.from('books').insert({ title: b.title, subject: b.subject, color: b.color }).select().single().then(function (r) {
       if (r.error) throw r.error;
       r.data._t = Date.now();
       return idbPut('books', r.data).then(function () { emit('change', { type: 'book' }); return r.data; });
@@ -374,11 +372,9 @@
     var t0 = Date.now();
     return fetchAll('questions').then(function (rows) { return mergeStore('questions', rows, t0); });
   };
-  Store.generateAI = function (bookId, count, topicId) {
+  Store.generateAI = function (bookId, count) {
     need();
-    var body = { book_id: bookId, count: count }, focus = root.TOS && root.TOS.focus(topicId);
-    if (focus) body.topic = focus;   // the PRC topic and its focus areas, so questions aim at the TOS
-    return sb.functions.invoke(cfg.AI_FUNCTION, { body: body }).then(function (r) {
+    return sb.functions.invoke(cfg.AI_FUNCTION, { body: { book_id: bookId, count: count } }).then(function (r) {
       if (r.error) {
         var ctx = r.error.context;
         var p = ctx && typeof ctx.json === 'function' ? ctx.json().catch(function () { return null; }) : Promise.resolve(null);
@@ -395,31 +391,6 @@
       return idbDel('questions', id);
     });
   };
-  /* questions the user pasted in: [{question, choices, answer_index, explanation}] */
-  Store.addQuestions = function (bookId, subject, items) {
-    need();
-    if (!items.length) return Promise.resolve(0);
-    var rows = items.map(function (x) {
-      return { book_id: bookId, subject: subject, question: x.question, choices: x.choices, answer_index: x.answer_index, explanation: x.explanation || '', source: 'added' };
-    });
-    return sb.from('questions').insert(rows).select().then(function (r) {
-      if (r.error) throw r.error;
-      return Store.refreshQuestions().then(function () { return r.data.length; });
-    });
-  };
-
-  /* ---------- game progress (copied to the cloud so it follows you across phones) ---------- */
-  Store.fetchGame = function () {
-    if (!sb || !online()) return Promise.resolve(null);
-    return sb.from('game_state').select('data,updated_at').maybeSingle().then(function (r) {
-      return r.error ? null : r.data;
-    });
-  };
-  Store.pushGame = function (userId, data, stamp) {
-    if (!sb || !online()) return Promise.resolve();
-    return sb.from('game_state').upsert({ user_id: userId, data: data, updated_at: new Date(stamp || Date.now()).toISOString() }, { onConflict: 'user_id' })
-      .then(function (r) { if (r.error) console.warn('game push failed', r.error.message); }, function () {});
-  };
 
   /* ---------- quiz history and missed questions (kept on this device) ---------- */
   Store.addResult = function (res) {
@@ -428,12 +399,6 @@
   Store.history = function () { return getMeta('history', []); };
   Store.missed = function () { return getMeta('missed', []); };
   Store.setMissed = function (list) { return setMeta('missed', list.slice(0, 300)); };
-
-  /* score per PRC TOS topic, kept on this device: {topicId: {n: answered, c: correct}} */
-  Store.topicStats = function () { return getMeta('topicStats', {}); };
-  Store.addTopicStats = function (items) {
-    return getMeta('topicStats', {}).then(function (st) { return setMeta('topicStats', root.TOS ? root.TOS.tally(st, items) : st); });
-  };
 
   root.Store = Store;
 })(typeof window !== 'undefined' ? window : globalThis);

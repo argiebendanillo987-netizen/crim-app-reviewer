@@ -20,18 +20,14 @@ If the page stays on "Loading…" or says "The app could not start", read the me
 2. In Supabase open **SQL Editor > New query**, paste everything from `schema.sql` and press **Run**. This creates your tables, a private `scans` bucket, and rules so only you can see your own data.
 3. Optional: **Authentication > Providers > Email**, turn off **Confirm email** so you do not have to wait for a confirmation email.
 
-**If you see "permission denied for table books"**: the tables exist but Supabase has not given signed-in users access to them. Run this once in the SQL Editor:
-```
-grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on table public.books, public.pages, public.questions to authenticated;
-```
-(`schema.sql` already includes this, so a fresh setup does not need it.)
-
-## AI-written questions (optional)
-1. Get an API key at console.anthropic.com.
-2. In Supabase open **Edge Functions > Deploy a new function**. Name it exactly `generate-questions` and paste `generate-questions.ts`.
-3. **Edge Functions > Secrets**: add `ANTHROPIC_API_KEY` with your key.
+## AI-written questions (optional, free)
+The app already makes questions from your notes with no key and no internet. This step adds better-worded AI questions, and it works with a free key.
+1. Get a free key at aistudio.google.com (**Get API key**). No payment card is needed on the free plan, but check Google's current free limits and terms.
+2. In Supabase open **Edge Functions > Deploy a new function**. Name it exactly `generate-questions` and paste `generate-questions.ts` (replace the old one if you already deployed it).
+3. **Edge Functions > Secrets**: add `AI_API_KEY` with your key.
 4. In the app open a book, tap **Quiz**, then **Make 10 AI questions**.
+
+Other free options: add the secret `AI_PROVIDER` set to `groq` or `openrouter` and use a key from that site. If you ever get a "model not found" error, add the secret `AI_MODEL` with a current model name from the provider's website. `AI_PROVIDER` = `anthropic` still works if you buy a Claude key later.
 
 ## Using it
 1. **New book**: type a title, pick the board subject, then **Start scanning**.
@@ -40,7 +36,6 @@ grant select, insert, update, delete on table public.books, public.pages, public
 4. **Read** tab: reads like an ebook. **Aa** changes size and theme.
 5. **Quiz** tab: practice by book or subject, review missed questions, or run a mock board exam.
 6. **Export**: on the book screen, **Export ebook**.
-7. **Light or dark**: **Settings > Appearance**. Auto follows your phone.
 
 ## Going offline
 In **Settings**, press **Save all photos for offline** while on Wi-Fi. Text and questions are saved on the phone automatically. Scanning new pages needs internet.
@@ -48,9 +43,10 @@ In **Settings**, press **Save all photos for offline** while on Wi-Fi. Text and 
 ## Things to know
 - Text accuracy is best on printed pages in good light. Check the yellow words.
 - The photo is cleaned up but not cropped, so keep the page filling the frame.
-- Questions made from your notes are rough. AI questions are usually better.
+- Questions made from your notes are rough. AI questions are usually better, but free models can make mistakes: check answers against your book.
 - The mock exam passing mark (average 75, no subject below 60) is set in `config.js`. Check the latest PRC rules.
 - Signing out removes the offline copy from that phone. Your cloud library stays.
+- Light and dark mode: use the sun and moon switch on the Books and Quiz screens, or in Settings. The reader also has Paper, Sepia and Night page colors under **Aa**.
 - If the app looks out of date after an update, change `VER` in `sw.js` to a new name.
 
 ## Files

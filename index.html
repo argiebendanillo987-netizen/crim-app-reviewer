@@ -3,18 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#E4EAFB">
-<script>
-/* Apply the saved theme before the first paint so the page never flashes the wrong colours. */
-(function () {
-  var mode = 'auto';
-  try { mode = JSON.parse(localStorage.getItem('theme')) || 'auto'; } catch (e) {}
-  var root = document.documentElement;
-  if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode);
-  var dark = mode === 'dark' || (mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#141A30' : '#E4EAFB');
-})();
-</script>
+<meta name="theme-color" id="theme-color" content="#E6EAFB">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Criminology Reviewer</title>
@@ -23,8 +12,19 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&display=swap">
 <link rel="stylesheet" href="app.css">
+<script>
+/* Pick light or dark before the first paint so there is no flash. Saved choice wins, otherwise the phone's setting. */
+(function () {
+  var m = null;
+  try { m = localStorage.getItem('crimrev-mode'); } catch (e) {}
+  if (m !== 'dark' && m !== 'light') m = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-mode', m);
+  var tc = document.getElementById('theme-color');
+  if (tc) tc.setAttribute('content', m === 'dark' ? '#1A1E36' : '#E6EAFB');
+})();
+</script>
 </head>
 <body>
 <div id="net" class="net" hidden>You are offline. Reading and quizzes still work.</div>
@@ -71,7 +71,6 @@
 <script src="store.js"></script>
 <script src="scanner.js"></script>
 <script src="quiz.js"></script>
-<script src="tos.js"></script>
 <script src="epub.js"></script>
 <script src="app.js"></script>
 </body>
