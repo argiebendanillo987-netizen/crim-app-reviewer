@@ -109,6 +109,10 @@ button { cursor: pointer; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field span, legend { font-size: 13px; line-height: 18px; font-weight: 700; }
 .field input, .editor { width: 100%; min-height: 54px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--bg); box-shadow: var(--sh-in); outline: none; }
+.field select { width: 100%; min-height: 54px; padding: 0 44px 0 18px; border: 0; border-radius: 22px; background: var(--bg); color: var(--text); box-shadow: var(--sh-in); outline: none; font: inherit; font-size: 15px; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 24px) 24px, calc(100% - 18px) 24px; background-size: 6px 6px, 6px 6px; background-repeat: no-repeat; }
+.field select:focus { box-shadow: var(--sh-in), 0 0 0 3px var(--primary); }
+.field small { font-size: 12px; line-height: 16px; font-weight: 500; }
 .field input:focus, .editor:focus { box-shadow: var(--sh-in), 0 0 0 3px var(--primary); }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0 0 10px; }
@@ -292,3 +296,11 @@ html:has(.reader-screen[data-theme="dark"]), body:has(.reader-screen[data-theme=
 .round:disabled { opacity: .5; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } .btn:active, .choice:active { transform: none !important; } }
+
+/* PRC topic coverage */
+.big.small-big { font-size: 36px; line-height: 42px; }
+.topic-row .grow { min-width: 0; }
+.topic-row .btn { flex-shrink: 0; white-space: nowrap; }
+.topic-row small .chip { margin-right: 4px; vertical-align: 1px; }
+.topic-row b { display: block; font-size: 14px; line-height: 19px; font-weight: 800; }
+.topic-row small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }

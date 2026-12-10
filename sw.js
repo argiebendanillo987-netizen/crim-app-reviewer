@@ -3,10 +3,10 @@
      if the network is missing or slow (3 s) the saved copy is used.
    - Fonts and the Supabase library: saved copy first.
    Your books, text and questions live in IndexedDB (js/store.js), not here. */
-const VER = 'crimrev-v5';
+const VER = 'crimrev-v6';
 const SHELL = [
   './', 'index.html', 'app.css',
-  'config.js', 'store.js', 'scanner.js', 'quiz.js', 'epub.js', 'app.js',
+  'config.js', 'store.js', 'scanner.js', 'quiz.js', 'tos.js', 'epub.js', 'app.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png'
 ];
 const CDN = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4'];
